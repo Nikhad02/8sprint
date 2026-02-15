@@ -42,7 +42,7 @@ func (s ParcelStore) Get(number int) (Parcel, error) {
 
 	err := row.Scan(&p.Number, &p.Client, &p.Status, &p.Address, &p.CreatedAt)
 	if err != nil {
-		return p, err
+		return Parcel{}, err
 	}
 	return p, nil
 }
@@ -88,39 +88,35 @@ func (s ParcelStore) SetStatus(number int, status string) error {
 }
 
 func (s ParcelStore) SetAddress(number int, address string) error {
-	// реализуйте обновление адреса в таблице parcel
-	// менять адрес можно только если значение статуса registered
-	var status string
-	err := s.db.QueryRow("SELECT status FROM parcel WHERE number = :number",
-		sql.Named("number", number)).Scan(&status)
-	if err != nil {
-		return err
-	}
-	if status != "registered" {
-		return fmt.Errorf("can't update address: parcel is already in status %s", status)
-	}
-	_, err = s.db.Exec("UPDATE parcel SET address = :address WHERE number = :number",
+	res, err := s.db.Exec("UPDATE parcel SET address = :address WHERE number = :number AND status = 'registered'",
 		sql.Named("address", address),
 		sql.Named("number", number))
+
 	if err != nil {
 		return err
+	}
+	rowsAffected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rowsAffected == 0 {
+		return fmt.Errorf("can't update address: parcel not found or already sent")
 	}
 	return nil
 }
 
 func (s ParcelStore) Delete(number int) error {
-	// реализуйте удаление строки из таблицы parcel
-	// удалять строку можно только если значение статуса registered
-	var status string
-	err := s.db.QueryRow("SELECT status FROM parcel WHERE number = :number",
-		sql.Named("number", number)).Scan(&status)
+	res, err := s.db.Exec("DELETE FROM parcel WHERE number = :number AND status = 'registered'",
+		sql.Named("number", number))
 	if err != nil {
 		return err
 	}
-	if status != "registered" {
-		return fmt.Errorf("can't update address: parcel is already in status %s", status)
+	rowsAffected, err := res.RowsAffected()
+	if err != nil {
+		return err
 	}
-	_, err = s.db.Exec("DELETE FROM parcel WHERE number = :number",
-		sql.Named("number", number))
-	return err
+	if rowsAffected == 0 {
+		return fmt.Errorf("can't delete: parcel not found or already sent")
+	}
+	return nil
 }
